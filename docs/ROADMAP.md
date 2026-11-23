@@ -1,9 +1,11 @@
 # OpsPilot — Roadmap
 
-I built OpsPilot in seven phases: six for the system itself, and a seventh for the console
-once everything behind it worked. Each phase lists what it delivers and its exit criteria,
-then a verification note with what was checked and what it showed. IDs such as `DS-5` refer
-to [REQUIREMENTS.md](REQUIREMENTS.md), which defines what "done" means.
+I built OpsPilot in eight phases: six for the system itself, a seventh for the console once
+everything behind it worked, and an eighth for the engineering around it: CI, tests for
+the agent loop and the executor, and DORA metrics. Each phase lists what it delivers and
+its exit criteria, then a verification note with what was checked and what it showed. IDs
+such as `DS-5` refer to [REQUIREMENTS.md](REQUIREMENTS.md), which defines what "done"
+means.
 
 | Phase | Theme | Status |
 |-------|-------|--------|
@@ -14,6 +16,7 @@ to [REQUIREMENTS.md](REQUIREMENTS.md), which defines what "done" means.
 | 5 | Remediation: approval, execution, verification | Done |
 | 6 | Postmortems, hardening and public deployment | Done |
 | 7 | Console: navigation, replay, insights, team, live notifications | Done |
+| 8 | Engineering: CI, agent-loop and executor tests, action registry, DORA metrics | Done |
 
 ---
 
@@ -398,3 +401,54 @@ more to see, and more to do with what the server already knows.
   are in place; the notification itself was not seen.
 - QA: 120 unit tests pass (12 new: insights statistics, team rules and incident progress),
   `npm run lint` is clean, Prettier has formatted every file, and the console builds.
+
+---
+
+## Phase 8 — Engineering
+
+**Goal:** every change checked before it lands, the agent loop and the executor covered by
+tests that need no database, model or cluster, and the delivery side measured too.
+
+- [x] CI on every push to `main` and every pull request — C-9, QA-6
+- [x] The investigator takes its alerts, storage and tools as functions, like the model — QA-1
+- [x] Tests of the investigation loop against a fake model — QA-1
+- [x] Tests of the executor against fake Kubernetes clients — QA-1, RM-4
+- [x] One object per action (`schema`, labels, `plan()`, `run()`), with no branching on the
+      action type in the executor, the recommendation or the proposal route — RM-1
+- [x] Deployment frequency, change failure rate and time to restore on the insights page — UI-9
+
+**Exit criteria:** the CI checks pass on a clean checkout, and every test still passes after
+the action registry replaced the old branches.
+
+**Verification (2026-11-05):**
+
+- QA-6: `.github/workflows/ci.yml` has two jobs. One runs `npm ci`, the lint, the Prettier
+  check and the tests; the other builds the server, console and shop images. The first job
+  was run step by step in a clean copy of the repository with no `.env`, as on a runner.
+  Without the two placeholder settings the workflow sets, every server test stopped at the
+  config check (`MONGODB_URI: expected string`). With them, the lint, Prettier and all tests
+  passed. The images build from the same Dockerfiles the VM builds on every deploy.
+- The agent loop (6 tests, about 2 s, no database): a call to an unknown tool gets "there is
+  no tool called …" back and the investigation goes on. Asked for 20 tool calls in one turn,
+  the loop runs tools up to the budget of 15, refuses the rest, and the next turn may only
+  call `submit_findings`. Invalid findings get one correction and fail the investigation the
+  second time. An overloaded main model hands over to the fallback with a fresh conversation
+  that already holds evidence E1 to E6; without a fallback the investigation fails.
+- The executor (6 tests): a rollback sends a JSON Patch that puts the previous revision's
+  pod template back, without its `pod-template-hash` label, plus the change cause. Scaling to
+  the replicas already running, a rollback with no earlier revision, and an unknown service
+  are refused as `PlanError` (422 in the API), and nothing gets patched. With the owner check
+  taken out of `previousRevision`, three of these tests fail.
+- RM-1: `remediation/catalog.js` holds the three actions, with their Deployment helpers in
+  `remediation/deployment.js`. All 132 tests passed after the change, the executor's tests
+  untouched. Through the real router, a rollback proposed with stray `replicas` and
+  `command` fields reaches the service as `{ service }` only.
+- UI-9: a deployment is a new version or new settings rolled out, except the rollbacks
+  OpsPilot runs as fixes. A deployment failed when an incident whose root cause is a bad
+  deploy or config change in the same service started within the hour after it. Time to
+  restore runs until the incident's last alert stopped firing, before the 5 quiet minutes
+  that resolution waits for. Four new tests cover them, and the console shows them in a
+  strip under the summary, at 375 px and in both themes. Lead time for changes isn't
+  measured: it needs commit times, and OpsPilot only sees the cluster.
+- QA: 136 unit tests pass (16 new), `npm run lint` is clean, Prettier has formatted every
+  file, and the console builds (478 kB).

@@ -19,7 +19,7 @@ https://opspilot-main.duckdns.org (checked on 2026-10-18).
 | C-6 Kubernetes | minikube locally (`npm run cluster:up`). The cloud overlay targets single-node k3s. |
 | C-7 Telemetry stack | `deploy/k8s/base/observability`: OpenTelemetry Collector, Prometheus, Alertmanager, Loki, Tempo, Grafana and kube-state-metrics. |
 | C-8 Public | https://opspilot-main.duckdns.org answers over HTTPS with a Let's Encrypt certificate, valid until 15 January 2027 (see DP-3). |
-| C-9 No CI/CD | There is no pipeline configuration. Deploys come from `npm run cloud -- deploy`, and deploy history from Kubernetes' own rollout history (IN-4). |
+| C-9 No CD | CI checks every change (QA-6), and nothing in it deploys. Deploys come from `npm run cloud -- deploy`, and deploy history from Kubernetes' own rollout history (IN-4). |
 
 ## Demo system and observability
 
@@ -59,7 +59,7 @@ https://opspilot-main.duckdns.org (checked on 2026-10-18).
 
 | ID | Proof |
 |----|-------|
-| RM-1, RM-2, RM-5, RM-6, RM-7 | Phase 5 verification, including RM-7 through the UI for all four scenarios (INC-15, 16, 18, 19). On the public site, S1's rollback (INC-45) and S4's scale-out (INC-47) were both verified. |
+| RM-1, RM-2, RM-5, RM-6, RM-7 | Phase 5 verification, including RM-7 through the UI for all four scenarios (INC-15, 16, 18, 19). On the public site, S1's rollback (INC-45) and S4's scale-out (INC-47) were both verified. Since Phase 8 every action is one object in `remediation/catalog.js`, and the executor, the recommendation and the proposal route go through it. |
 | RM-3 | Phase 5. Changed in Phase 6 to let guests approve in the demo (the reason is next to the requirement). INC-40's rollback was approved by "Guest 010d". |
 | RM-4 | Re-checked after the executor moved to the `opspilot` namespace. `kubectl auth can-i --as=system:serviceaccount:opspilot:opspilot-executor` says yes to get, list, watch and patch Deployments and patch their scale in `shop`. It says no to update, create and delete, to pods, exec, secrets and ReplicaSets, to `loadgen` and `opspilot`, and to nodes. |
 
@@ -83,7 +83,7 @@ https://opspilot-main.duckdns.org (checked on 2026-10-18).
 | UI-6 | Phase 7. The sidebar shows the open incidents' count (red when one is critical) and a running scenario, and collapses with `[`. Ctrl+K finds "pay" in the payments service, two runbooks and every payments incident, opens `INC-041` from "41", and starts scenarios. |
 | UI-7 | Phase 7. `?service=payments` opens payments' panel over any page: its numbers now, 1/6/24 h charts from `GET /api/services/payments/metrics`, callers and calls, the last day's changes, its incidents and its runbooks. |
 | UI-8 | Phase 7. `/incidents/40/replay` plays INC-40 from 2 minutes before the first alert to a minute after it resolved. Paused on "Waiting for approval", the map shows checkout as the likely origin and gateway impacted, with both HighErrorRate alerts firing. |
-| UI-9 | Phase 7. Over 30 days: 42 incidents, a median of 1 m 23 s to the root cause, 5 m 19 s to a verified fix, 2 m 22 s to resolution, 8 of 9 fixes worked. Each chart has a table view. |
+| UI-9 | Phase 7. Over 30 days: 42 incidents, a median of 1 m 23 s to the root cause, 5 m 19 s to a verified fix, 2 m 22 s to resolution, 8 of 9 fixes worked. Each chart has a table view. Phase 8 added deployment frequency, change failure rate and time to restore, with tests for how each is counted. |
 | UI-10 | Phase 7. During INC-42 the console showed "INC-042 opened", "Root cause for INC-042", "Fix waiting for approval · INC-042" and "Fix rolling out · INC-042" as they happened. Browser notifications ask for permission when turned on; the notification itself could not be seen in the test browser. |
 | UI-11 | Phase 7. A guest's first visit starts the seven-step tour over the demo page, the overview, the incident list and insights, each step lighting its element. It can be taken again from the demo page or Ctrl+K. |
 
@@ -114,15 +114,16 @@ https://opspilot-main.duckdns.org (checked on 2026-10-18).
 
 | ID | Proof |
 |----|-------|
-| QA-1 | 120 unit tests pass: 14 new in Phase 6 (the postmortem document, roles, rate limit keys, the origin check and image tags) and 12 in Phase 7 (insights statistics, team rules and incident progress). |
-| QA-2 | `npm run lint` is clean, and Prettier has formatted every file. |
+| QA-1 | 136 unit tests pass: 14 new in Phase 6 (the postmortem document, roles, rate limit keys, the origin check and image tags), 12 in Phase 7 (insights statistics, team rules and incident progress), and 16 in Phase 8 (the investigation loop against a fake model, the executor against fake Kubernetes clients, and the DORA numbers). |
+| QA-2 | `npm run lint` is clean, and Prettier has formatted every file. CI checks both (QA-6). |
 | QA-3 | The layout matches the README's. |
 | QA-4 | The README has the overview, the architecture, screenshots, local setup, deployment and a demo walkthrough. |
 | QA-5 | [evaluation.md](evaluation.md). |
+| QA-6 | `.github/workflows/ci.yml`: lint, Prettier, tests and the three image builds on every push to `main` and every pull request. Run step by step in a clean copy with no `.env`, the checks pass (Phase 8 verification). |
 
 ## Definition of done
 
-1. Every requirement is ticked off in the roadmap with its proof: Phases 1–5 in the
+1. Every requirement is ticked off in the roadmap with its proof: Phases 1–5 and 8 in the
    [roadmap](ROADMAP.md), Phases 6 and 7 here.
 2. The full demo on the public URL: S1 (INC-45) and S4 (INC-47), each started by a guest
    from the demo page, went through the AI's root cause, the guest's approval, a verified

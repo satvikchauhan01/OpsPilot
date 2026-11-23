@@ -25,7 +25,10 @@ Every requirement has an ID. The [roadmap](ROADMAP.md) and the
 - **C-7 Telemetry stack.** OpenTelemetry for traces and logs, Prometheus for metrics,
   Loki for logs, Tempo for traces and Grafana for dashboards.
 - **C-8 Public.** The finished system can be reached over HTTPS on the internet.
-- **C-9 No CI/CD pipelines.** Deploy history comes from Kubernetes itself (see IN-4).
+- **C-9 No continuous deployment.** Deploys are a manual command, and deploy history comes
+  from Kubernetes itself (see IN-4). Continuous integration checks every change (QA-6).
+  *Changed in Phase 8:* this first ruled out CI as well. With CI, every change is checked
+  before it lands on `main`, and the deploys stay as they were.
 
 ---
 
@@ -217,7 +220,9 @@ Added in Phase 7, after the first six phases were built:
   to a verified fix and to resolution, how often fixes worked, how often the AI's proposals
   were approved, incidents per day, how long each incident lasted, where incidents start,
   their root causes, fix outcomes per kind of fix, and model calls per day. Every chart has
-  a table view with the same numbers.
+  a table view with the same numbers. *Since Phase 8* it also shows three DORA metrics:
+  deployment frequency, change failure rate and time to restore. Lead time for changes is
+  left out, since it needs commit data OpsPilot doesn't have.
 - **UI-10 Live notifications.** News arrives as it happens: a new incident, a root cause
   found, a fix waiting for approval, rolling out, verified, failed or rejected, a
   postmortem written, an incident resolved. Urgent news can also reach the system's
@@ -270,19 +275,24 @@ Added in Phase 7, after the first six phases were built:
 
 - **QA-1 Tests.** There are automated tests for correlation, blast radius, timeline merging,
   action validation, verification logic and LLM output parsing, and `npm test` passes.
+  Since Phase 8 also for the investigation loop, against a fake model, and the executor,
+  against fake Kubernetes clients.
 - **QA-2 Lint.** ESLint and Prettier are configured and `npm run lint` is clean.
 - **QA-3 Code style.** Comments explain the reasons behind the code. There is no
   commented-out code and no dead code, and the folder layout matches the one in the README.
 - **QA-4 README.** The README covers the overview, an architecture diagram, screenshots or a
   GIF, local setup, deployment and a demo walkthrough.
 - **QA-5 Evaluation.** `docs/evaluation.md` holds the AI-6 results.
+- **QA-6 Continuous integration (Phase 8).** Every push to `main` and every pull request
+  runs `npm ci`, the lint, the Prettier check and the tests, and builds the server, console
+  and shop images.
 
 ---
 
 ## 13. Out of scope
 
 - Monitoring third-party systems, multi-tenancy or multiple clusters
-- CI/CD pipelines
+- Continuous deployment
 - Paid services of any kind
 - SSO/OAuth sign-in, mobile apps
 - Chat or email notifications
