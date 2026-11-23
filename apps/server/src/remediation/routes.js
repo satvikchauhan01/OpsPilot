@@ -4,17 +4,22 @@ import { parse } from '../http/errors.js';
 import { limitPerPerson } from '../http/limits.js';
 import { requireRole } from '../auth/middleware.js';
 import { actorOf } from '../auth/session.js';
-import { ACTION_TYPES } from './catalog.js';
+import { ACTIONS, ACTION_TYPES } from './catalog.js';
 
 const incidentNumber = z.coerce.number().int().positive();
 const actionId = z.string().regex(/^[0-9a-f]{24}$/, 'not an action id');
 
-const proposal = z.object({
+// The parameters sit next to the type ({ type, service, replicas }). Each action's own schema
+// checks them when the proposal is made (catalog.js).
+const proposal = z.looseObject({
   type: z.enum(ACTION_TYPES),
-  service: z.string().max(100),
-  replicas: z.number().int().optional(),
   reason: z.string().trim().max(500).optional(),
 });
+
+function paramsOf(type, fields) {
+  const names = Object.keys(ACTIONS[type].schema.shape).filter((name) => name in fields);
+  return Object.fromEntries(names.map((name) => [name, fields[name]]));
+}
 
 const rejection = z.object({ reason: z.string().trim().min(3, 'say why, in a few words').max(500) });
 
@@ -37,11 +42,10 @@ export function incidentActionsRouter({ remediation }) {
   // A responder proposing a fix of their own. It still needs an approval, which the same
   // responder can give.
   router.post('/', requireRole('responder', 'guest'), actionLimiter, async (req, res) => {
-    const { type, service, replicas, reason } = parse(proposal, req.body);
-    const params = type === 'scale' ? { service, replicas } : { service };
+    const { type, reason, ...fields } = parse(proposal, req.body);
     const action = await remediation.propose(
       number(req),
-      { type, params },
+      { type, params: paramsOf(type, fields) },
       {
         by: actorOf(req.user),
         reason,

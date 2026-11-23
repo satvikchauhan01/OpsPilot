@@ -1,13 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  describeAction,
-  describeDone,
-  parseAction,
-  previousRevision,
-  rolloutDone,
-  templateToRestore,
-} from '../src/remediation/catalog.js';
+import { describeAction, describeDone, parseAction } from '../src/remediation/catalog.js';
+import { previousRevision, rolloutDone, templateToRestore } from '../src/remediation/deployment.js';
 import { recommend } from '../src/remediation/recommend.js';
 import { buildTimeline } from '../src/incidents/timeline.js';
 import { minutes } from './fixtures.js';
