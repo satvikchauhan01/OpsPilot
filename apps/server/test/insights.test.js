@@ -114,3 +114,88 @@ describe('incident insights', () => {
     assert.deepEqual(result.ai.fixes, { proposed: 4, approved: 2, rejected: 1, verified: 1, failed: 1 });
   });
 });
+
+describe('delivery (DORA)', () => {
+  const deploy = (service, minutes, changeCause = `release of ${service}`) => ({
+    service,
+    at: at(minutes),
+    changeCause,
+  });
+  const investigated = (id, service, causeType) => ({
+    incident: id,
+    status: 'completed',
+    startedAt: at(1),
+    finishedAt: at(2),
+    result: { hypotheses: [{ service, causeType, confidence: 0.9 }] },
+  });
+
+  it('counts deployments per day, leaving out the rollbacks OpsPilot ran as fixes', () => {
+    const result = summarize({
+      ...empty,
+      incidents: [],
+      deployments: [
+        deploy('checkout', -300),
+        deploy('checkout', -5),
+        deploy('payments', 30),
+        deploy('inventory', 600),
+        deploy('checkout', 8, 'OpsPilot INC-7: Roll back checkout 1.4.2 → 1.4.1 (revision 5 → 4), approved by Dana'),
+      ],
+    });
+
+    assert.equal(result.delivery.deployments, 4);
+    // 4 over the two and a half days of the window
+    assert.equal(result.delivery.perDay, 1.6);
+  });
+
+  it('blames a change-caused incident on the latest deployment of its service in the hour before', () => {
+    const result = summarize({
+      ...empty,
+      incidents: [
+        incident('i1'),
+        // A second incident from the same release fails it only once
+        incident('i2', { startedAt: at(20) }),
+        incident('i3'),
+        incident('i4', { startedAt: at(200) }),
+      ],
+      investigations: [
+        investigated('i1', 'checkout', 'bad_deploy'),
+        investigated('i2', 'checkout', 'bad_deploy'),
+        // Not caused by a change
+        investigated('i3', 'payments', 'slow_dependency'),
+        // Caused by a change, but no deployment of payments in the hour before
+        investigated('i4', 'payments', 'config_change'),
+      ],
+      deployments: [deploy('checkout', -120), deploy('checkout', -5), deploy('payments', 10), deploy('inventory', -2)],
+    });
+
+    assert.equal(result.delivery.failed, 1);
+    assert.equal(result.delivery.changeFailureRate, 1 / 4);
+  });
+
+  it('times the restore up to the moment the last alert stopped firing', () => {
+    const result = summarize({
+      ...empty,
+      incidents: [incident('i1'), incident('i2'), incident('i3', { status: 'open' }), incident('i4')],
+      alerts: [
+        { incident: 'i1', status: 'resolved', endsAt: at(4) },
+        { incident: 'i1', status: 'resolved', endsAt: at(6) },
+        { incident: 'i2', status: 'resolved', endsAt: at(2) },
+        // Still firing, so not restored yet; i4 has no alerts at all
+        { incident: 'i3', status: 'resolved', endsAt: at(3) },
+        { incident: 'i3', status: 'firing' },
+      ],
+    });
+
+    assert.deepEqual(result.delivery.timeToRestore, { median: 4 * MINUTE, count: 2 });
+    // Resolving waits for 5 quiet minutes on top
+    assert.equal(result.timing.toResolve.median, 10 * MINUTE);
+  });
+
+  it('has no rate without deployments', () => {
+    const result = summarize({ ...empty, incidents: [incident('i1')] });
+    assert.deepEqual(
+      { ...result.delivery, timeToRestore: undefined },
+      { deployments: 0, perDay: 0, failed: 0, changeFailureRate: null, timeToRestore: undefined },
+    );
+  });
+});

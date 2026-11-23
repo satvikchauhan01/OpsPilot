@@ -1,4 +1,6 @@
 import { Action } from '../models/action.js';
+import { Alert } from '../models/alert.js';
+import { Change } from '../models/change.js';
 import { Incident } from '../models/incident.js';
 import { Investigation } from '../models/investigation.js';
 import { LlmUsage } from '../models/llm-usage.js';
@@ -22,17 +24,26 @@ export async function incidentInsights(days) {
     .lean();
   const ids = incidents.map((incident) => incident._id);
 
-  const [investigations, actions, postmortems, usage] = await Promise.all([
+  const [investigations, actions, postmortems, usage, changes, alerts] = await Promise.all([
     Investigation.find(
       { incident: { $in: ids } },
-      'incident status startedAt finishedAt usage result.hypotheses.causeType result.hypotheses.confidence',
+      'incident status startedAt finishedAt usage result.hypotheses.causeType result.hypotheses.service result.hypotheses.confidence',
     ).lean(),
     Action.find({ incident: { $in: ids } }, 'incident status type source.kind finishedAt').lean(),
     Postmortem.find({ incident: { $in: ids } }, 'incident status').lean(),
     LlmUsage.find({ day: { $gte: utcDay(since) } })
       .sort({ day: 1 })
       .lean(),
+    // A deployment is a new version or new settings rolled out
+    Change.find(
+      { kind: { $in: ['deploy', 'config'] }, at: { $gte: since, $lte: until } },
+      'service at details.changeCause',
+    )
+      .sort({ at: 1 })
+      .lean(),
+    Alert.find({ incident: { $in: ids } }, 'incident status endsAt').lean(),
   ]);
+  const deployments = changes.map(({ service, at, details }) => ({ service, at, changeCause: details?.changeCause }));
 
-  return summarize({ incidents, investigations, actions, postmortems, usage, since, until });
+  return summarize({ incidents, investigations, actions, postmortems, usage, deployments, alerts, since, until });
 }

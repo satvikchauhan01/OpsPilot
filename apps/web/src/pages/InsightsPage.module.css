@@ -122,6 +122,35 @@
   color: var(--ink-3);
 }
 
+.delivery {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.deliveryTitle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  font: 500 11px/1.2 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.deliveryMeta {
+  font: 400 12px/1 var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
+}
+
+.deliveryNote {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
 @media (max-width: 760px) {
   .facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));

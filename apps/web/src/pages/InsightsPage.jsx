@@ -34,7 +34,7 @@ export function InsightsPage() {
       <PageHeader
         kicker="Operate"
         title="Insights"
-        lede="How incidents went: how fast OpsPilot found the cause and the fix, how often the fixes worked, and where the trouble starts."
+        lede="How incidents went: how fast OpsPilot found the cause and the fix, how often the fixes worked, how often a change broke something, and where the trouble starts."
         actions={<Segmented label="Time range" options={RANGES} value={days} onChange={setDays} />}
       />
 
@@ -42,6 +42,7 @@ export function InsightsPage() {
         {(data) => (
           <div className={styles.content} style={{ opacity: insights.isPlaceholderData ? 0.6 : 1 }}>
             <Summary data={data} />
+            <Delivery delivery={data.delivery} days={data.window.days} />
             {data.totals.incidents === 0 ? (
               <Panel title="Nothing to show">
                 <Empty title={`No incidents in the last ${days} days`}>
@@ -93,6 +94,46 @@ function Summary({ data }) {
         />
       </Stats>
     </div>
+  );
+}
+
+// The DORA numbers OpsPilot can measure from the cluster. A deployment is a new version or new
+// settings; OpsPilot's own rollbacks don't count.
+function Delivery({ delivery, days }) {
+  const { deployments, perDay, failed, changeFailureRate, timeToRestore } = delivery;
+  // Below one a day, a weekly figure reads better than "0.2"
+  const weekly = perDay !== null && perDay < 1;
+  return (
+    <section className={styles.delivery} aria-labelledby="delivery-title">
+      <h2 className={styles.deliveryTitle} id="delivery-title">
+        Delivery <span className={styles.deliveryMeta}>DORA metrics</span>
+      </h2>
+      <Stats label="Delivery">
+        <Stat
+          size="md"
+          label="Deployment frequency"
+          value={perDay === null ? '—' : (weekly ? perDay * 7 : perDay).toFixed(1)}
+          unit={weekly ? 'a week' : 'a day'}
+          detail={`${plural(deployments, 'deployment')} in ${days} days`}
+        />
+        <Stat
+          size="md"
+          label="Change failure rate"
+          value={changeFailureRate === null ? '—' : percent(changeFailureRate, 0)}
+          tone={changeFailureRate > 0.15 ? 'warning' : undefined}
+          detail={`${failed} of ${plural(deployments, 'deployment')} led to an incident`}
+        />
+        <Stat
+          size="md"
+          label="Time to restore"
+          value={timeToRestore.median === null ? '—' : duration(timeToRestore.median)}
+          detail={`median, until the last alert stopped · ${timeToRestore.count} restored`}
+        />
+      </Stats>
+      <p className={styles.deliveryNote}>
+        Lead time for changes isn't measured: it needs commit times, and OpsPilot only sees the cluster.
+      </p>
+    </section>
   );
 }
 

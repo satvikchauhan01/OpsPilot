@@ -31,16 +31,37 @@ function span(from, to) {
 const FIX_TYPES = ['rollback', 'restart', 'scale'];
 const FIX_OUTCOMES = { verified: 'verified', failed: 'failed', rejected: 'rejected' };
 
+// A deployment failed when, within this long after it, an incident started whose root cause
+// is a bad release or a settings change in the same service.
+const FAILURE_WINDOW_MS = 60 * 60_000;
+const CHANGE_CAUSES = new Set(['bad_deploy', 'config_change']);
+// The change cause on OpsPilot's own fixes (remediation/service.js). Those undo a change
+// rather than ship one, so they don't count as deployments.
+const FIX_CAUSE = /^OpsPilot INC-\d+:/;
+
 /**
  * incidents:      [{ _id, number, title, severity, status, suspectedService, startedAt, resolvedAt }]
  * investigations: [{ incident, status, startedAt, finishedAt, usage, result }]
  * actions:        [{ incident, status, type, source, finishedAt }]
  * postmortems:    [{ incident, status }]
  * usage:          [{ day, requests, inputTokens, outputTokens }] per UTC day
+ * deployments:    [{ service, at, changeCause }] new versions and settings rolled out
+ * alerts:         [{ incident, status, endsAt }]
  */
-export function summarize({ incidents, investigations, actions, postmortems, usage, since, until }) {
+export function summarize({
+  incidents,
+  investigations,
+  actions,
+  postmortems,
+  usage,
+  deployments = [],
+  alerts = [],
+  since,
+  until,
+}) {
   const investigationsOf = groupBy(investigations, (run) => run.incident);
   const actionsOf = groupBy(actions, (action) => action.incident);
+  const alertsOf = groupBy(alerts, (alert) => alert.incident);
 
   const rows = incidents.map((incident) => {
     const id = String(incident._id);
@@ -58,10 +79,12 @@ export function summarize({ incidents, investigations, actions, postmortems, usa
       status: incident.status,
       service: incident.suspectedService ?? null,
       cause: top?.causeType ?? null,
+      causeService: top?.service ?? null,
       startedAt: incident.startedAt,
       toRootCause: span(incident.startedAt, runs[0]?.finishedAt),
       toFix: span(incident.startedAt, fixes[0]?.finishedAt),
       toResolve: span(incident.startedAt, incident.resolvedAt),
+      toRestore: span(incident.startedAt, restoredAt(alertsOf.get(id) ?? [])),
     };
   });
 
@@ -79,6 +102,7 @@ export function summarize({ incidents, investigations, actions, postmortems, usa
       critical: rows.filter((row) => row.severity === 'critical').length,
     },
     timing: { toRootCause: timing('toRootCause'), toFix: timing('toFix'), toResolve: timing('toResolve') },
+    delivery: { ...deliveryOf(rows, deployments, (until - since) / DAY_MS), timeToRestore: timing('toRestore') },
     perDay: perDay(rows, since, until),
     byService: breakdown(rows, (row) => row.service ?? 'unknown'),
     byCause: breakdown(rows, (row) => row.cause ?? 'not_investigated'),
@@ -90,6 +114,39 @@ export function summarize({ incidents, investigations, actions, postmortems, usa
     },
     usage: usage.map(({ day, requests, inputTokens, outputTokens }) => ({ day, requests, inputTokens, outputTokens })),
     incidents: rows.slice(-MAX_LISTED),
+  };
+}
+
+// When the service was back: the moment the incident's last alert stopped firing. Null while
+// any alert still fires.
+function restoredAt(alerts) {
+  if (alerts.length === 0 || alerts.some((alert) => alert.status !== 'resolved' || !alert.endsAt)) return null;
+  return new Date(Math.max(...alerts.map((alert) => new Date(alert.endsAt))));
+}
+
+// Two of the DORA numbers: how often changes ship, and how many of them broke something.
+// The third, time to restore, is timed with the incidents.
+function deliveryOf(rows, deployments, days) {
+  const shipped = deployments.filter((deployment) => !FIX_CAUSE.test(deployment.changeCause ?? ''));
+
+  // Each change-caused incident blames the latest deployment of its service before it started
+  const failed = new Set();
+  for (const row of rows.filter((candidate) => CHANGE_CAUSES.has(candidate.cause))) {
+    const started = new Date(row.startedAt);
+    const culprit = shipped
+      .filter((deployment) => deployment.service === row.causeService)
+      .filter(
+        (deployment) => new Date(deployment.at) <= started && started - new Date(deployment.at) <= FAILURE_WINDOW_MS,
+      )
+      .sort((a, b) => new Date(b.at) - new Date(a.at))[0];
+    if (culprit) failed.add(culprit);
+  }
+
+  return {
+    deployments: shipped.length,
+    perDay: days > 0 ? shipped.length / days : null,
+    failed: failed.size,
+    changeFailureRate: shipped.length > 0 ? failed.size / shipped.length : null,
   };
 }
 

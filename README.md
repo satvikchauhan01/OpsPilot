@@ -43,7 +43,10 @@ shop in one of four ways and follow OpsPilot through the incident.
 8. **Replays and measures.** Any incident can be played back on its own clock: the map, the
    charts and the story move together from the first alert to the verified fix. An insights
    page adds it all up: time to root cause, to a verified fix and to resolution, how often
-   fixes worked, and where incidents start.
+   fixes worked, and where incidents start. It also shows three of the four DORA metrics:
+   deployment frequency, change failure rate and time to restore. Lead time for changes
+   isn't covered, because it needs the commit behind each deploy, and OpsPilot sees the
+   cluster but no git data.
 
 Around that: a command palette (Ctrl+K) that reaches any incident, service, runbook or
 scenario; a detail panel for every service; a guided tour for first-time visitors; a team
