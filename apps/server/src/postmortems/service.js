@@ -37,7 +37,7 @@ function belongsInPostmortem(entry, incident) {
   return lead <= 0 || (lead <= LEAD_UP_MS && incident.services.includes(entry.service));
 }
 
-export function createPostmortemService({ llm, prometheus, incidents, investigations, remediation, config }) {
+export function createPostmortemService({ llm, prometheus, incidents, investigations, remediation, storage, config }) {
   const enqueue = createSerialQueue();
 
   function publish(postmortem) {
@@ -246,6 +246,26 @@ export function createPostmortemService({ llm, prometheus, incidents, investigat
     postmortem.set({ status: 'final', finalizedBy: by, finalizedAt: new Date() });
     await postmortem.save();
     publish(postmortem);
+    if (storage?.enabled) {
+      storage
+        .archivePostmortem({
+          incidentNumber: postmortem.incidentNumber,
+          markdown: postmortem.markdown,
+          finalizedBy: by,
+          finalizedAt: postmortem.finalizedAt,
+        })
+        .then((res) => {
+          if (!res?.skipped) {
+            logger.info(
+              { incident: postmortem.incidentNumber, blob: res.blobName },
+              'postmortem archived to Azure Blob',
+            );
+          }
+        })
+        .catch((err) => {
+          logger.warn({ incident: postmortem.incidentNumber, err: err.message }, 'Azure postmortem archive failed');
+        });
+    }
     return postmortem.toJSON();
   }
 

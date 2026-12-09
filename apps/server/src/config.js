@@ -55,6 +55,12 @@ const schema = z.object({
   LLM_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(8),
   LLM_DAILY_REQUEST_BUDGET: z.coerce.number().int().positive().default(200),
   INVESTIGATION_DELAY_SECONDS: z.coerce.number().int().nonnegative().default(60),
+
+  AZURE_KEY_VAULT_URL: z.url().optional(),
+  AZURE_STORAGE_ACCOUNT_URL: z.url().optional(),
+  AZURE_STORAGE_SAS_TOKEN: z.string().optional(),
+  AZURE_POSTMORTEM_CONTAINER: z.string().trim().min(3).max(63).default('postmortems'),
+  AZURE_AUDIT_CONTAINER: z.string().trim().min(3).max(63).default('audit-archives'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -120,5 +126,12 @@ export const config = {
     requestsPerMinute: env.LLM_REQUESTS_PER_MINUTE,
     dailyRequestBudget: env.LLM_DAILY_REQUEST_BUDGET,
     investigationDelayMs: env.INVESTIGATION_DELAY_SECONDS * 1000,
+  },
+  azure: {
+    keyVaultUrl: env.AZURE_KEY_VAULT_URL,
+    storageAccountUrl: env.AZURE_STORAGE_ACCOUNT_URL,
+    storageSasToken: env.AZURE_STORAGE_SAS_TOKEN,
+    postmortemContainer: env.AZURE_POSTMORTEM_CONTAINER,
+    auditContainer: env.AZURE_AUDIT_CONTAINER,
   },
 };

@@ -8,6 +8,8 @@ export const CAUSE_LABEL = {
   traffic_surge: 'Traffic surge',
   slow_dependency: 'Slow dependency',
   crash_loop: 'Crash loop',
+  auth_abuse: 'Auth abuse',
+  unauthorized_access: 'Unauthorized access',
   unknown: 'Unknown',
 };
 

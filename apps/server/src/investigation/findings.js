@@ -9,6 +9,8 @@ export const CAUSE_TYPES = [
   'traffic_surge', // incoming load far above normal
   'slow_dependency', // the service is slow or hanging while waiting on something it calls
   'crash_loop', // containers keep crashing and restarting
+  'auth_abuse', // elevated 401/403/404 bursts or brute-force/probing activity
+  'unauthorized_access', // unexpected privilege, RBAC, Key Vault or SSH anomaly
   'unknown',
 ];
 

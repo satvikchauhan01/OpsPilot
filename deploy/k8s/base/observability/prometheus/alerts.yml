@@ -100,3 +100,34 @@ groups:
           severity: critical
         annotations:
           summary: "Prometheus can't scrape {{ $labels.pod }}"
+
+  - name: security-detections
+    rules:
+      - alert: AuthBruteForceSpike
+        expr: |
+          sum by (service) (rate(http_requests_total{namespace="shop", status_code=~"401|403"}[2m])) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is receiving elevated 401/403 authorization failures ({{ $value | printf \"%.2f\" }}/s)"
+
+      - alert: SuspiciousTrafficProbe
+        expr: |
+          sum by (service) (rate(http_requests_total{namespace="shop", status_code="404"}[2m])) > 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is receiving elevated 404 scanning probes ({{ $value | printf \"%.2f\" }}/s)"
+
+      - alert: UnexpectedContainerRestartSpike
+        expr: |
+          label_replace(
+            increase(kube_pod_container_status_restarts_total{namespace="shop"}[5m]),
+            "service", "$1", "container", "(.+)"
+          ) >= 5
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.pod }} restarted {{ $value | humanize }} times in 5 minutes"

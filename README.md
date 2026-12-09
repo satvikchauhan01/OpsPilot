@@ -135,9 +135,10 @@ deploy/k8s/    Kustomize manifests: base/ for everything, overlays/local/ for mi
                overlays/cloud/ for the public k3s deployment
 deploy/gemini-relay/
                passes the server's Gemini calls on from a region Gemini serves (Vercel)
-docs/          requirements, roadmap, deployment guide, acceptance record, AI evaluation
-runbooks/      the shop's runbooks in Markdown, indexed by OpsPilot on every start
-scripts/       local cluster, failure scenarios, dev runner, evaluation and cloud deploy
+infra/azure/   Bicep template provisioning VNet/NSG, Linux VM with Managed Identity, ACR, Key Vault, Blob Storage and Log Analytics
+docs/          requirements, roadmap, deployment guide, detection gaps, acceptance record, AI evaluation
+runbooks/      the shop's operational and security IR playbooks in Markdown, indexed by OpsPilot on every start
+scripts/       local cluster, failure scenarios, dev runner, evaluation, cloud deploy, threat hunting (Python) and Azure posture/KQL (PowerShell)
 ```
 
 ## Running it locally
@@ -219,9 +220,10 @@ npm run cloud -- deploy   # builds the images on the VM and deploys everything
 npm test            # unit tests
 npm run lint        # ESLint
 npm run evaluate    # runs every scenario 5 times and scores the AI (writes docs/evaluation.md)
+python scripts/hunt_and_audit.py --dry-run   # alert-to-playbook coverage & security hunt check
 ```
 
-[REQUIREMENTS.md](docs/REQUIREMENTS.md) defines what "done" means, the
+[REQUIREMENTS.md](docs/REQUIREMENTS.md) defines what "done" means, [DETECTION_GAPS.md](docs/DETECTION_GAPS.md) documents security detections, KQL hunts and playbooks, the
 [roadmap](docs/ROADMAP.md) records how each phase was verified, and
 [acceptance.md](docs/acceptance.md) maps every requirement to its evidence. The AI's
 accuracy per scenario is in [evaluation.md](docs/evaluation.md).

@@ -22,6 +22,8 @@ Cause types. Pick the one whose definition the evidence meets:
 - resource_saturation: a fixed capacity is used up (workers or connections busy near 100%, queueing, rejected requests), usually because load went up.
 - slow_dependency: callers time out waiting on this service, which answers slowly although its own traffic, memory and capacity look normal.
 - crash_loop: containers keep restarting (OOM kills, crashes, CrashLoopBackOff).
+- auth_abuse: elevated 401/403 authentication failures or 404 route scanning spikes relative to baseline traffic.
+- unauthorized_access: unexpected privilege changes, Kubernetes RBAC denials, Key Vault access spikes or Azure SSH/VM anomalies.
 - unknown: none of the above fits the evidence.
 
 When you are confident, or out of calls, call submit_findings with up to three hypotheses, most likely first.

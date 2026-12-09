@@ -31,6 +31,11 @@ const SERVER_SECRETS = [
   'ADMIN_NAME',
   'SESSION_SECRET',
   'ALERTMANAGER_WEBHOOK_TOKEN',
+  'AZURE_KEY_VAULT_URL',
+  'AZURE_STORAGE_ACCOUNT_URL',
+  'AZURE_STORAGE_SAS_TOKEN',
+  'AZURE_POSTMORTEM_CONTAINER',
+  'AZURE_AUDIT_CONTAINER',
 ];
 
 const commands = { setup, deploy, status };
@@ -55,12 +60,42 @@ function loadSettings() {
   const { settings, added } = ensureGeneratedSecrets(SETTINGS_FILE);
   if (added.length > 0) console.log(`Generated ${added.join(' and ')} in .env.cloud`);
 
+  // Optional: hydrate missing secrets from Azure Key Vault via az CLI (when AZURE_KEY_VAULT_NAME is set)
+  if (settings.AZURE_KEY_VAULT_NAME) {
+    const kvMapping = {
+      MONGODB_URI: 'mongodb-uri',
+      GEMINI_API_KEY: 'gemini-api-key',
+      GEMINI_RELAY_TOKEN: 'gemini-relay-token',
+      ADMIN_PASSWORD: 'admin-password',
+      SESSION_SECRET: 'session-secret',
+      ALERTMANAGER_WEBHOOK_TOKEN: 'alertmanager-webhook-token',
+    };
+    for (const [envKey, secretName] of Object.entries(kvMapping)) {
+      if (settings[envKey]) continue;
+      const value = tryAzKeyVaultSecret(settings.AZURE_KEY_VAULT_NAME, secretName);
+      if (value) settings[envKey] = value;
+    }
+    if (!settings.AZURE_KEY_VAULT_URL) {
+      settings.AZURE_KEY_VAULT_URL = `https://${settings.AZURE_KEY_VAULT_NAME}.vault.azure.net`;
+    }
+  }
+
   const missing = REQUIRED.filter((name) => !settings[name]);
   if (missing.length > 0) throw new Error(`.env.cloud needs ${missing.join(', ')}`);
   if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(settings.DOMAIN)) {
     throw new Error(`DOMAIN should be a plain host name like opspilot.duckdns.org, not "${settings.DOMAIN}"`);
   }
   return settings;
+}
+
+function tryAzKeyVaultSecret(vaultName, secretName) {
+  const res = spawnSync(
+    'az',
+    ['keyvault', 'secret', 'show', '--vault-name', vaultName, '--name', secretName, '--query', 'value', '-o', 'tsv'],
+    { encoding: 'utf8' },
+  );
+  if (res.status !== 0) return null;
+  return res.stdout.trim() || null;
 }
 
 // BatchMode makes a missing key fail at once instead of waiting for a password prompt.

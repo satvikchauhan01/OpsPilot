@@ -20,6 +20,7 @@ import { createExecutor } from './remediation/executor.js';
 import { createRemediationService } from './remediation/service.js';
 import { createPostmortemService } from './postmortems/service.js';
 import { createDemoService } from './demo/service.js';
+import { createBlobArchiver } from './azure/blob.js';
 
 if (config.sessionSecretIsEphemeral)
   logger.warn('SESSION_SECRET is not set, so sessions end whenever the server restarts');
@@ -56,6 +57,13 @@ await investigations.failInterrupted();
 investigations.investigateNewIncidents();
 
 const audit = createAuditLog();
+const storage = createBlobArchiver({
+  accountUrl: config.azure.storageAccountUrl,
+  sasToken: config.azure.storageSasToken,
+  postmortemContainer: config.azure.postmortemContainer,
+  auditContainer: config.azure.auditContainer,
+});
+if (storage.enabled) logger.info({ accountUrl: config.azure.storageAccountUrl }, 'Azure Blob archival enabled');
 const executor = createExecutor({
   reader: kube,
   executor: createExecutorClient(config.kube),
@@ -66,7 +74,15 @@ const remediation = createRemediationService({ executor, prometheus, incidents, 
 await remediation.failInterrupted();
 remediation.start();
 
-const postmortems = createPostmortemService({ llm, prometheus, incidents, investigations, remediation, config });
+const postmortems = createPostmortemService({
+  llm,
+  prometheus,
+  incidents,
+  investigations,
+  remediation,
+  storage,
+  config,
+});
 await postmortems.redraftInterrupted();
 postmortems.start();
 
@@ -84,6 +100,7 @@ const app = createApp({
   memory,
   remediation,
   audit,
+  storage,
   postmortems,
   demo,
 });

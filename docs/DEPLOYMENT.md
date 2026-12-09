@@ -42,7 +42,28 @@ You need about 4 GB of memory for everything. Locally the whole stack uses about
 half to three quarters of one CPU. On the Azure VM below it idles at about a fifth of a CPU
 and 2.6 GB.
 
-### On Azure for Students
+### On Azure for Students (IaC via Bicep — Recommended)
+
+Instead of clicking through the portal, [`infra/azure/main.bicep`](../infra/azure/main.bicep) provisions the multi-service Azure footprint in one deployment:
+
+* **Networking:** VNet (`10.20.0.0/16`), subnet (`snet-k3s-workload`), Static Public IP, and NSG allowing `443`/`80`, scoping SSH (`22`) to `allowedSshCidr`, and blocking external access to cluster/monitoring ports (`3000`, `3100`, `3200`, `4000`, `6443`, `9090`, `9093`). Inside the cluster, [`network-policies.yaml`](../deploy/k8s/base/network-policies.yaml) enforces pod-level isolation and blocks `shop`/`loadgen` pods from reaching Azure IMDS (`169.254.169.254`).
+* **Compute & Registry:** Ubuntu 24.04 LTS VM (`Standard_B2als_v2`) with a **System-Assigned Managed Identity** plus a private **Azure Container Registry (ACR)** (`AcrPull` RBAC).
+* **Secrets & Storage:** **Azure Key Vault** (RBAC-enabled, `Key Vault Secrets User`) and **Azure Storage Account** (`postmortems` and `audit-archives` private containers, `Storage Blob Data Contributor`, TLS 1.2, versioning enabled).
+* **Monitoring & Alerts:** **Log Analytics Workspace** receiving Key Vault audit diagnostics, plus an **Azure Monitor Action Group** webhook sending Common Alert Schema alerts to `/api/webhooks/azure-monitor`.
+
+```powershell
+# A. Attaching add-on Azure services to an EXISTING OpsPilot VM (zero VM recreation):
+.\scripts\azure-ops.ps1 -Action AttachExistingVm -ResourceGroup <your-vm-rg> -SyncSecretsFromEnvCloud
+
+# B. OR provisioning a brand-new environment from scratch (copy infra/azure/parameters.example.json first):
+.\scripts\azure-ops.ps1 -Action ValidateBicep -ResourceGroup rg-opspilot -ParametersFile infra\azure\parameters.json
+.\scripts\azure-ops.ps1 -Action Deploy -ResourceGroup rg-opspilot -ParametersFile infra\azure\parameters.json
+
+# Audit live NSG, Key Vault, Storage and Managed Identity posture
+.\scripts\azure-ops.ps1 -Action AuditPosture -ResourceGroup <your-vm-rg>
+```
+
+### On Azure for Students (Manual Portal Setup)
 
 Azure for Students gives $100 of credit a year with no credit card. In the portal, go to
 Virtual machines → Create → Azure virtual machine:
